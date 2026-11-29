@@ -1,0 +1,12 @@
+# Normalizar finales de línea
+* text=auto eol=lf
+*.ps1 text eol=crlf
+
+# Binarios
+*.npy binary
+*.npz binary
+*.png binary
+*.pdf binary
+
+# Los hooks deben quedar con LF para que funcionen en Git Bash
+.githooks/* text eol=lf

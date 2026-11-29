@@ -1,0 +1,51 @@
+name: contratos
+
+# Valida los JSON de contratos y configs contra los schemas y ejecuta las pruebas de tests/
+# (si todavía no hay pruebas, ese paso no falla).
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  contratos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Validar contratos y configs
+        run: |
+          python - <<'EOF'
+          import glob, json, sys
+          sys.path.insert(0, "src")
+          from contratos import validar_config, validar_experimentos
+          for ruta in glob.glob("contracts/**/*.json", recursive=True):
+              json.load(open(ruta, encoding="utf-8"))
+          for ruta in sorted(glob.glob("configs/*.json")):
+              dato = json.load(open(ruta, encoding="utf-8"))
+              (validar_experimentos if "variantes" in dato else validar_config)(dato)
+              print("OK", ruta)
+          EOF
+
+      - name: Pruebas
+        run: |
+          set +e
+          python -m pytest -q
+          codigo=$?
+          if [ "$codigo" -eq 5 ]; then echo "tests/ aún no tiene pruebas: se omite."; exit 0; fi
+          exit $codigo

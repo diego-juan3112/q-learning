@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "registro_traza.schema.json",
+  "title": "Registro de una actualización de la tabla Q",
+  "description": "Una fila de la tabla de la sección 4.4. La coherencia aritmética la verifica src/contratos.py.",
+  "type": "object",
+  "required": [
+    "episodio", "paso", "estado", "accion", "recompensa", "estado_siguiente",
+    "terminado", "truncado", "q_anterior", "max_q_siguiente", "objetivo",
+    "error_td", "q_nuevo", "alpha", "gamma", "epsilon", "exploro", "q_fila_anterior"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "episodio": {"type": "integer", "minimum": 1},
+    "paso": {"type": "integer", "minimum": 1},
+    "estado": {"type": "integer", "minimum": 0},
+    "accion": {"type": "integer", "minimum": 0},
+    "recompensa": {"type": "number"},
+    "estado_siguiente": {"type": "integer", "minimum": 0},
+    "terminado": {"type": "boolean"},
+    "truncado": {"type": "boolean"},
+    "q_anterior": {"type": "number"},
+    "max_q_siguiente": {"type": ["number", "null"], "description": "null si y solo si terminado=true."},
+    "objetivo": {"type": "number"},
+    "error_td": {"type": "number"},
+    "q_nuevo": {"type": "number"},
+    "alpha": {"type": "number"},
+    "gamma": {"type": "number"},
+    "epsilon": {"type": "number"},
+    "exploro": {"type": "boolean"},
+    "q_fila_anterior": {"type": "array", "items": {"type": "number"}, "minItems": 2},
+    "observacion": {"type": ["array", "integer"], "items": {"type": "number"}},
+    "observacion_siguiente": {"type": ["array", "integer"], "items": {"type": "number"}}
+  }
+}

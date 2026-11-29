@@ -1,0 +1,16 @@
+# Entornos (Taxi-v4 requiere Gymnasium >= 1.3; classic-control y toy-text traen pygame para render)
+gymnasium[classic-control,toy-text]>=1.3,<2
+
+# Cálculo y análisis
+numpy>=1.26
+pandas>=2.1
+matplotlib>=3.8
+pillow>=10.0
+
+# Notebooks
+jupyterlab>=4.0
+ipykernel>=6.29
+
+# Contratos y pruebas
+jsonschema>=4.18
+pytest>=8.0

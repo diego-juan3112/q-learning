@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "metricas_evaluacion.schema.json",
+  "title": "Métricas de evaluación de un agente (sección 4.7)",
+  "type": "object",
+  "required": [
+    "agente", "entorno", "episodios", "semillas", "recompensa_media", "recompensa_std",
+    "tasa_exito", "pasos_medios", "pasos_medios_exitosos",
+    "recogidas_ilegales_total", "entregas_ilegales_total", "q_sin_cambios"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "agente": {"type": "string", "minLength": 1, "description": "Ej.: 'q_learning', 'aleatorio'."},
+    "entorno": {"enum": ["CartPole-v1", "Taxi-v4"]},
+    "episodios": {"type": "integer", "minimum": 100, "description": "R-4.7-a exige al menos 100."},
+    "semillas": {
+      "type": "object",
+      "required": ["inicio", "fin"],
+      "additionalProperties": false,
+      "properties": {"inicio": {"type": "integer"}, "fin": {"type": "integer"}},
+      "description": "Rango cerrado [inicio, fin] de semillas usadas en reset()."
+    },
+    "recompensa_media": {"type": "number"},
+    "recompensa_std": {"type": "number", "minimum": 0},
+    "tasa_exito": {"type": "number", "minimum": 0, "maximum": 1},
+    "pasos_medios": {"type": "number", "minimum": 0},
+    "pasos_medios_exitosos": {"type": ["number", "null"], "description": "null si no hubo episodios exitosos."},
+    "recogidas_ilegales_total": {"type": "integer", "minimum": 0},
+    "entregas_ilegales_total": {"type": "integer", "minimum": 0},
+    "q_sin_cambios": {"type": ["boolean", "null"], "description": "true si Q no cambió durante la evaluación; null para el agente aleatorio."}
+  }
+}

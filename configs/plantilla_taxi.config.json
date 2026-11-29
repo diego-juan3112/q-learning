@@ -1,0 +1,16 @@
+{
+  "nombre": "base",
+  "entorno": "Taxi-v4",
+  "episodios": 5000,
+  "alpha": 0.1,
+  "gamma": 0.95,
+  "epsilon_inicial": 1.0,
+  "epsilon_minimo": 0.05,
+  "decaimiento_epsilon": 0.999,
+  "max_pasos_episodio": 200,
+  "semilla": 42,
+  "episodios_traza": [1, 2, 50, 500, 5000],
+  "episodios_instantanea": [1, 10, 50, 100, 250, 500, 1000, 2000, 3500, 5000],
+  "discretizacion": null,
+  "notas": "PLANTILLA de ejemplo: los valores NO están ajustados. Copia este archivo como configs/taxi_base.json y justifica cada valor en el notebook (§5)."
+}

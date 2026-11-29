@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "experimentos.schema.json",
+  "title": "Plan de experimentos de hiperparámetros (sección 4.6)",
+  "description": "Archivo configs/<entorno>_experimentos.json. 'base' es una config completa; cada variante cambia preferiblemente UN hiperparámetro.",
+  "type": "object",
+  "required": ["base", "variantes"],
+  "additionalProperties": false,
+  "properties": {
+    "base": {"$ref": "config_entrenamiento.schema.json"},
+    "variantes": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "type": "object",
+        "required": ["nombre", "cambios", "hipotesis"],
+        "additionalProperties": false,
+        "properties": {
+          "nombre": {"type": "string", "minLength": 1},
+          "cambios": {"type": "object", "minProperties": 1, "description": "Claves de config_entrenamiento con su nuevo valor."},
+          "hipotesis": {"type": "string", "minLength": 10, "description": "Qué esperas que pase y por qué, ANTES de ejecutar."}
+        }
+      }
+    }
+  }
+}

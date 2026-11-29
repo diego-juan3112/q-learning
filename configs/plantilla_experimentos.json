@@ -1,0 +1,29 @@
+{
+  "base": {
+    "nombre": "base",
+    "entorno": "Taxi-v4",
+    "episodios": 5000,
+    "alpha": 0.1,
+    "gamma": 0.95,
+    "epsilon_inicial": 1.0,
+    "epsilon_minimo": 0.05,
+    "decaimiento_epsilon": 0.999,
+    "max_pasos_episodio": 200,
+    "semilla": 42,
+    "episodios_traza": [1, 5000],
+    "episodios_instantanea": [1, 1000, 5000],
+    "discretizacion": null
+  },
+  "variantes": [
+    {
+      "nombre": "alpha_0.5",
+      "cambios": {"alpha": 0.5},
+      "hipotesis": "EJEMPLO: con alpha más grande la curva sube más rápido pero oscila más, porque cada experiencia corrige más el valor anterior."
+    },
+    {
+      "nombre": "gamma_0.6",
+      "cambios": {"gamma": 0.6},
+      "hipotesis": "EJEMPLO: con gamma pequeño la recompensa +20 de la entrega se propaga peor hacia los estados lejanos y el agente tarda más en encontrar rutas cortas."
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+# Entornos y cachés de Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Configuración personal de herramientas (la compartida sí se versiona)
+.claude/settings.local.json
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+
+# Material del docente (no se publica: repo público). El enunciado está transcrito en
+# docs/enunciado.md; las diapositivas y notebooks de clase están en la plataforma del curso.
+docs/fuente/
+
+# Archivos pesados que no van al repositorio
+*.gif
+*.mp4
+*.mov
+*.webm
+resultados/**/*.png
+
+# Sistema operativo
+.DS_Store
+Thumbs.db

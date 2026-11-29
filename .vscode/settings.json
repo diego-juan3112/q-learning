@@ -1,0 +1,7 @@
+{
+  "git.addAICoAuthor": "off",
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv",
+  "jupyter.notebookFileRoot": "${fileDirname}",
+  "files.eol": "\n",
+  "files.trimTrailingWhitespace": true
+}

@@ -1,0 +1,29 @@
+# Dueños de cada parte del repositorio. GitHub los sugiere como revisores en los PR.
+# La última regla que coincide gana.
+
+*                                     @diego-juan3112 @aisc7 @SilvaG35083
+
+# Integrante 1 · CartPole-v1
+/notebooks/Qlearning_CartPole.ipynb   @SilvaG35083
+/configs/cartpole_*                   @SilvaG35083
+/resultados/cartpole/                 @SilvaG35083
+/notebooks/laboratorio/P1_*           @SilvaG35083
+
+# Integrante 2 · Taxi-v4
+/notebooks/Qlearning_Taxi.ipynb       @diego-juan3112
+/configs/taxi_*                       @diego-juan3112
+/resultados/taxi/                     @diego-juan3112
+/notebooks/laboratorio/P2_*           @diego-juan3112
+
+# Integrante 3 · Herramientas, análisis y sustentación
+/src/herramientas_rl.py               @aisc7
+/tests/test_herramientas.py           @aisc7
+/tests/fixtures/                      @aisc7
+/docs/analisis/                       @aisc7
+/docs/sustentacion/                   @aisc7
+/notebooks/laboratorio/P3_*           @aisc7
+
+# Compartidos: cambios acordados por los tres
+/contracts/                           @diego-juan3112 @aisc7 @SilvaG35083
+/src/contratos.py                     @diego-juan3112 @aisc7 @SilvaG35083
+/AGENTS.md                            @diego-juan3112 @aisc7 @SilvaG35083

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "config_entrenamiento.schema.json",
+  "title": "Configuración de entrenamiento de Q-learning",
+  "description": "Hiperparámetros y opciones de un entrenamiento. Ver contracts/10_api_entrenamiento.md.",
+  "type": "object",
+  "required": [
+    "nombre", "entorno", "episodios", "alpha", "gamma",
+    "epsilon_inicial", "epsilon_minimo", "decaimiento_epsilon",
+    "semilla", "episodios_traza", "episodios_instantanea"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "nombre": {"type": "string", "minLength": 1, "description": "Ej.: 'base', 'alpha_0.05'."},
+    "entorno": {"enum": ["CartPole-v1", "Taxi-v4"]},
+    "episodios": {"type": "integer", "minimum": 1},
+    "alpha": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Tasa de aprendizaje inicial."},
+    "alpha_minimo": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Opcional: piso si alpha decae."},
+    "decaimiento_alpha": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "Opcional: factor multiplicativo por episodio (1 = sin decaimiento)."},
+    "gamma": {"type": "number", "minimum": 0, "maximum": 1},
+    "epsilon_inicial": {"type": "number", "minimum": 0, "maximum": 1},
+    "epsilon_minimo": {"type": "number", "minimum": 0, "maximum": 1},
+    "decaimiento_epsilon": {"type": "number", "exclusiveMinimum": 0, "maximum": 1, "description": "epsilon_ep = max(epsilon_minimo, epsilon_inicial * decaimiento_epsilon ** (ep-1))."},
+    "max_pasos_episodio": {"type": ["integer", "null"], "minimum": 1, "description": "Informativo: el corte real lo hace TimeLimit (500 CartPole, 200 Taxi)."},
+    "semilla": {"type": "integer", "description": "Semilla base: reset(seed=semilla+episodio) y default_rng(semilla)."},
+    "episodios_traza": {"type": "array", "items": {"type": "integer", "minimum": 1}, "uniqueItems": true},
+    "episodios_instantanea": {"type": "array", "items": {"type": "integer", "minimum": 1}, "uniqueItems": true, "minItems": 2},
+    "discretizacion": {
+      "type": ["object", "null"],
+      "description": "Solo CartPole. null en Taxi.",
+      "required": ["bins", "limites"],
+      "additionalProperties": false,
+      "properties": {
+        "bins": {"type": "array", "items": {"type": "integer", "minimum": 1}, "minItems": 4, "maxItems": 4},
+        "limites": {
+          "type": "array", "minItems": 4, "maxItems": 4,
+          "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+        }
+      }
+    },
+    "notas": {"type": "string", "description": "Justificación breve o comentarios."}
+  }
+}

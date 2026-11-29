@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "fila_historial.schema.json",
+  "title": "Fila del historial de entrenamiento (un episodio)",
+  "type": "object",
+  "required": ["episodio", "recompensa", "pasos", "exito", "terminado", "truncado", "epsilon"],
+  "additionalProperties": false,
+  "properties": {
+    "episodio": {"type": "integer", "minimum": 1},
+    "recompensa": {"type": "number"},
+    "pasos": {"type": "integer", "minimum": 1},
+    "exito": {"type": "boolean"},
+    "terminado": {"type": "boolean"},
+    "truncado": {"type": "boolean"},
+    "epsilon": {"type": "number", "minimum": 0, "maximum": 1},
+    "alpha": {"type": "number", "description": "Opcional: útil si alpha decae."},
+    "recogidas_ilegales": {"type": "integer", "minimum": 0, "description": "Solo Taxi."},
+    "entregas_ilegales": {"type": "integer", "minimum": 0, "description": "Solo Taxi."}
+  }
+}

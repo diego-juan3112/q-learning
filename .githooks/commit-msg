@@ -1,0 +1,29 @@
+#!/bin/sh
+# Rechaza commits cuyo mensaje incluya firmas o co-autorías de asistentes de IA.
+# Activación (una vez por clon):  git config core.hooksPath .githooks
+
+archivo_mensaje="$1"
+
+# Ignorar líneas de comentario que git agrega al editar el mensaje
+mensaje=$(grep -v '^#' "$archivo_mensaje")
+
+patron_coautor='co-authored-by:.*(claude|anthropic|copilot|cursor|codex|openai|chatgpt|gpt|gemini|google-labs|devin|aider|windsurf|codeium|tabnine|amazon q|\[bot\])'
+patron_firma='(generated (with|by)|created (with|by)|written (with|by)|hecho con|generado (con|por)).*(claude|copilot|cursor|codex|chatgpt|gemini|\bia\b|\bai\b)'
+
+if printf '%s\n' "$mensaje" | grep -Eiq "$patron_coautor"; then
+  echo "✖ Commit rechazado: el mensaje incluye un Co-Authored-By de un asistente de IA." >&2
+  echo "  En este repositorio solo firman los integrantes. Quita esa línea y vuelve a intentar." >&2
+  exit 1
+fi
+
+if printf '%s\n' "$mensaje" | grep -Eiq "$patron_firma"; then
+  echo "✖ Commit rechazado: el mensaje incluye una firma de herramienta de IA (\"Generated with ...\")." >&2
+  exit 1
+fi
+
+if printf '%s\n' "$mensaje" | grep -q '🤖'; then
+  echo "✖ Commit rechazado: el mensaje incluye el emoji 🤖 típico de firmas automáticas." >&2
+  exit 1
+fi
+
+exit 0

@@ -1,0 +1,8 @@
+{
+  "descripcion": "Únicas cuentas autorizadas como autoras de commits. Lo usa .github/workflows/autoria.yml.",
+  "integrantes": [
+    {"login": "SilvaG35083", "rol": "Integrante 1 · CartPole-v1"},
+    {"login": "diego-juan3112", "rol": "Integrante 2 · Taxi-v4"},
+    {"login": "aisc7", "rol": "Integrante 3 · Herramientas, análisis y sustentación"}
+  ]
+}

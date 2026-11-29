@@ -1,0 +1,65 @@
+name: autoria
+
+# Verifica que todos los commits de un PR fueron hechos por un integrante del equipo
+# y que ningún mensaje incluye co-autorías o firmas de asistentes de IA.
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  autoria:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+
+      - name: Revisar autores y mensajes de los commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          permitidos=$(jq -r '.integrantes[].login' .github/integrantes.json | tr '[:upper:]' '[:lower:]')
+          patron_coautor='co-authored-by:.*(claude|anthropic|copilot|cursor|codex|openai|chatgpt|gpt|gemini|google-labs|devin|aider|windsurf|codeium|tabnine|\[bot\])'
+          patron_firma='(generated (with|by)|generado (con|por)).*(claude|copilot|cursor|codex|chatgpt|gemini)'
+          fallos=0
+
+          gh api "repos/$REPO/pulls/$PR/commits" --paginate \
+            --jq '.[] | {sha: .sha[0:7], login: (.author.login // ""), mensaje: .commit.message} | @base64' > commits.txt
+
+          while read -r fila; do
+            dato=$(echo "$fila" | base64 --decode)
+            sha=$(echo "$dato" | jq -r .sha)
+            login=$(echo "$dato" | jq -r .login | tr '[:upper:]' '[:lower:]')
+            mensaje=$(echo "$dato" | jq -r .mensaje)
+
+            if [ -z "$login" ]; then
+              echo "::error::Commit $sha: el correo del autor no está asociado a ninguna cuenta de GitHub. Asócialo en Settings → Emails o corrige git config user.email."
+              fallos=1
+            elif ! echo "$permitidos" | grep -qx "$login"; then
+              echo "::error::Commit $sha: autor '$login' no es integrante del equipo (.github/integrantes.json)."
+              fallos=1
+            fi
+
+            if echo "$mensaje" | grep -Eiq "$patron_coautor"; then
+              echo "::error::Commit $sha: incluye Co-Authored-By de un asistente de IA."
+              fallos=1
+            fi
+            if echo "$mensaje" | grep -Eiq "$patron_firma" || echo "$mensaje" | grep -q '🤖'; then
+              echo "::error::Commit $sha: incluye una firma de herramienta de IA."
+              fallos=1
+            fi
+          done < commits.txt
+
+          if [ "$fallos" -ne 0 ]; then
+            echo "Corrige los commits (git commit --amend / git rebase) y vuelve a hacer push."
+            exit 1
+          fi
+          echo "Autoría correcta: todos los commits son de integrantes y sin firmas de IA."
