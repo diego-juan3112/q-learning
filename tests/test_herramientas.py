@@ -23,7 +23,9 @@ from herramientas_rl import (
     media_movil, graficar_recompensa, graficar_pasos, graficar_exito,
     evolucion_estado, graficar_evolucion_q,
     politica_greedy, politica_aleatoria, evaluar_politica, comparar_agentes,
+    ejecutar_experimentos, comparar_experimentos, resumen_experimentos,
 )
+from contratos import ResultadoEntrenamiento
 
 
 def test_fixture_taxi_cumple_contratos():
@@ -397,3 +399,98 @@ def test_evaluacion_cierra_entorno_ante_error():
 def test_evaluacion_rechaza_semillas_invalidas(semillas):
     with pytest.raises(ValueError):
         evaluar_politica(EntornoMetricasPrueba, lambda s: 0, semillas, int, lambda ep: False, "aleatorio")
+
+
+def test_experimentos_configuraciones_independientes_y_progreso(capsys):
+    base = {"nombre": "base", "alpha": 0.1, "gamma": 0.95, "semilla": 42,
+            "discretizacion": {"bins": [2, 2, 2, 2]}}
+    variantes = [{"nombre": "alpha_alto", "cambios": {"alpha": 0.5}},
+                 {"nombre": "gamma_bajo", "cambios": {"gamma": 0.6}}]
+    entradas = copy.deepcopy((base, variantes))
+    recibidas = []
+
+    def entrenamiento_prueba(config):
+        recibidas.append(config)
+        config["discretizacion"]["bins"][0] = 3
+        return ResultadoEntrenamiento(np.zeros((2, 2)), pd.DataFrame(), config=config)
+
+    resultados = ejecutar_experimentos(entrenamiento_prueba, base, variantes)
+    assert (base, variantes) == entradas
+    assert list(resultados) == ["base", "alpha_alto", "gamma_bajo"]
+    assert [c["alpha"] for c in recibidas] == [0.1, 0.5, 0.1]
+    assert [c["gamma"] for c in recibidas] == [0.95, 0.95, 0.6]
+    assert [c["semilla"] for c in recibidas] == [42, 42, 42]
+    assert [c["nombre"] for c in recibidas] == list(resultados)
+    for i, config in enumerate(recibidas):
+        for otra in recibidas[i + 1:]:
+            assert config is not otra
+            assert config["discretizacion"] is not otra["discretizacion"]
+    assert not np.shares_memory(resultados["base"].Q, resultados["alpha_alto"].Q)
+    assert capsys.readouterr().out.splitlines() == ["Entrenando base", "Entrenando alpha_alto", "Entrenando gamma_bajo"]
+
+
+@pytest.mark.parametrize("nombres", [["base"], ["a", "a"], [""]])
+def test_experimentos_rechaza_nombres_antes_de_entrenar(nombres):
+    llamadas = []
+    with pytest.raises(ValueError):
+        ejecutar_experimentos(lambda config: llamadas.append(config), {},
+                              [{"nombre": n, "cambios": {}} for n in nombres])
+    assert llamadas == []
+
+
+def test_resumen_experimentos_valores_exactos_y_grafica():
+    base = ResultadoEntrenamiento(np.zeros((1, 2)), pd.DataFrame({
+        "episodio": [1, 2, 3, 4], "recompensa": [1., 3., 5., 7.],
+        "pasos": [1, 3, 5, 7], "exito": [False, False, True, True],
+    }, index=[10, 20, 30, 40]), config={"nombre": "base", "alpha": 0.1})
+    variante = ResultadoEntrenamiento(np.zeros((1, 2)), pd.DataFrame({
+        "episodio": [1, 2, 3, 4], "recompensa": [-1., -1., -1., -1.],
+        "pasos": [2, 2, 2, 2], "exito": [False] * 4,
+    }), config={"nombre": "alpha_alto", "alpha": 0.5})
+    resultados = {"base": base, "alpha_alto": variante}
+    tabla = resumen_experimentos(resultados, umbral=4, ventana=2, ultimos=2)
+    assert list(tabla.columns) == ["cambio", "episodio_umbral", "media_final", "std_final", "tasa_exito_final"]
+    assert tabla.loc["base", "episodio_umbral"] == 3
+    assert np.isnan(tabla.loc["alpha_alto", "episodio_umbral"])
+    assert tabla.loc["base", "media_final"] == 6
+    assert tabla.loc["base", "std_final"] == 1
+    assert tabla.loc["base", "tasa_exito_final"] == 1
+    assert tabla.loc["alpha_alto", "media_final"] == -1
+    assert tabla.loc["alpha_alto", "std_final"] == 0
+    assert tabla.loc["alpha_alto", "tasa_exito_final"] == 0
+    assert tabla.loc["alpha_alto", "cambio"] == "alpha=0.5"
+    # El umbral incluye igualdad; una cola mayor que el historial usa todos sus datos.
+    tabla_completa = resumen_experimentos(resultados, umbral=1, ventana=2, ultimos=100)
+    assert tabla_completa.loc["base", "episodio_umbral"] == 1
+    assert tabla_completa.loc["base", "media_final"] == 4
+    assert tabla_completa.loc["base", "tasa_exito_final"] == 0.5
+    assert resumen_experimentos(resultados, 0, ultimos=1).loc["base", "std_final"] == 0
+    figura = comparar_experimentos(resultados, ventana=2)
+    try:
+        ax = figura.axes[0]
+        assert ax.get_title() and ax.get_xlabel() and ax.get_ylabel()
+        assert [t.get_text() for t in ax.get_legend().get_texts()] == ["base", "alpha_alto: alpha=0.5"]
+        np.testing.assert_allclose(ax.lines[0].get_ydata(), [1, 2, 4, 6])
+        np.testing.assert_allclose(ax.lines[1].get_ydata(), [-1, -1, -1, -1])
+    finally:
+        plt.close(figura)
+    figura = comparar_experimentos(resultados, ventana=2, metrica="pasos")
+    try:
+        assert figura.axes[0].get_ylabel() == "Duración (pasos)"
+        np.testing.assert_allclose(figura.axes[0].lines[1].get_ydata(), [2, 2, 2, 2])
+    finally:
+        plt.close(figura)
+
+
+@pytest.mark.parametrize("resultados", [{}, {"variante": None}])
+def test_comparacion_requiere_base(resultados):
+    with pytest.raises(ValueError):
+        comparar_experimentos(resultados)
+    with pytest.raises(ValueError):
+        resumen_experimentos(resultados, 0)
+
+
+@pytest.mark.parametrize("ultimos", [0, -1, 1.5])
+def test_resumen_rechaza_cola_invalida(ultimos):
+    with pytest.raises(ValueError):
+        resumen_experimentos({"base": None}, 0, ultimos=ultimos)

@@ -365,18 +365,74 @@ def ejecutar_experimentos(
 ) -> dict[str, Any]:
     """Entrena la base y cada variante (config_base actualizada con ``variante["cambios"]``
     y ``nombre`` = variante["nombre"]). Devuelve {"base": res, "<nombre>": res, ...}."""
-    raise NotImplementedError("P3-04: implementar ejecutar_experimentos")
+    import copy
+
+    nombres = ["base"]
+    for variante in variantes:
+        nombre = variante["nombre"]
+        if not nombre or nombre in nombres:
+            raise ValueError("Cada variante debe tener un nombre único y distinto de 'base'.")
+        nombres.append(nombre)
+    # Cada llamada recibe su propia copia, incluidos los parámetros anidados.
+    print("Entrenando base")
+    resultados = {"base": fn_entrenar(copy.deepcopy(config_base))}
+    for variante in variantes:
+        config = copy.deepcopy(config_base)
+        config.update(copy.deepcopy(variante["cambios"]))
+        config["nombre"] = variante["nombre"]
+        print(f"Entrenando {variante['nombre']}")
+        resultados[variante["nombre"]] = fn_entrenar(config)
+    return resultados
 
 
 def comparar_experimentos(resultados: dict[str, Any], ventana: int = 100, metrica: str = "recompensa") -> Figure:
     """Curvas de media móvil de ``metrica`` superpuestas, una por configuración (R-4.6-b)."""
-    raise NotImplementedError("P3-04: implementar comparar_experimentos")
+    import matplotlib.pyplot as plt
+
+    if not resultados or "base" not in resultados:
+        raise ValueError("Los resultados deben incluir la configuración base.")
+    config_base = resultados["base"].config
+    figura, ax = plt.subplots()
+    for nombre, resultado in resultados.items():
+        cambios = ", ".join(f"{clave}={valor}" for clave, valor in resultado.config.items()
+                            if clave != "nombre" and config_base.get(clave) != valor)
+        etiqueta = f"{nombre}: {cambios}" if cambios else nombre
+        ax.plot(resultado.historial["episodio"], media_movil(resultado.historial[metrica], ventana),
+                label=etiqueta)
+    etiquetas = {"recompensa": "Recompensa acumulada", "pasos": "Duración (pasos)",
+                 "exito": "Tasa de éxito (proporción)"}
+    ax.set(title=f"Comparación de experimentos · media móvil ({ventana})", xlabel="Episodio",
+           ylabel=etiquetas.get(metrica, metrica))
+    ax.legend()
+    return figura
 
 
 def resumen_experimentos(resultados: dict[str, Any], umbral: float, ventana: int = 100, ultimos: int = 100) -> pd.DataFrame:
     """Una fila por configuración: cambio, episodio_umbral (velocidad), media_final,
     std_final (estabilidad), tasa_exito_final."""
-    raise NotImplementedError("P3-04: implementar resumen_experimentos")
+    if not resultados or "base" not in resultados:
+        raise ValueError("Los resultados deben incluir la configuración base.")
+    if not isinstance(ultimos, int) or ultimos < 1:
+        raise ValueError("ultimos debe ser un entero positivo.")
+    config_base = resultados["base"].config
+    filas = []
+    for nombre, resultado in resultados.items():
+        historial = resultado.historial
+        tendencia = media_movil(historial["recompensa"], ventana)
+        alcanzados = historial.loc[tendencia >= umbral, "episodio"]
+        finales = historial.tail(ultimos)
+        cambios = ", ".join(f"{clave}={valor}" for clave, valor in resultado.config.items()
+                            if clave != "nombre" and config_base.get(clave) != valor)
+        filas.append({
+            "cambio": cambios or "Sin cambios",
+            "episodio_umbral": np.nan if alcanzados.empty else int(alcanzados.iloc[0]),
+            "media_final": float(finales["recompensa"].mean()),
+            "std_final": float(finales["recompensa"].std(ddof=0)),
+            "tasa_exito_final": float(finales["exito"].mean()),
+        })
+    tabla = pd.DataFrame(filas, index=list(resultados))
+    tabla.index.name = "configuracion"
+    return tabla
 
 
 # ========================================================= 5. Demostración (P3-05)
