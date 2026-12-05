@@ -147,35 +147,99 @@ def seleccionar_actualizaciones(trazas: list[dict], n: int = 3) -> list[int]:
 # ============================================================= 2. Gráficas (P3-02)
 def media_movil(serie: pd.Series | np.ndarray, ventana: int) -> np.ndarray:
     """Media móvil con min_periods=1 (misma longitud que la serie)."""
-    raise NotImplementedError("P3-02: implementar media_movil")
+    if not isinstance(ventana, int) or ventana < 1:
+        raise ValueError("ventana debe ser un entero positivo.")
+    return pd.Series(serie).rolling(ventana, min_periods=1).mean().to_numpy()
 
 
 def graficar_recompensa(historial: pd.DataFrame, ventana: int = 100, titulo: str | None = None, ax=None) -> Figure:
     """Recompensa acumulada por episodio (cruda, transparente) + media móvil (R-4.5-a)."""
-    raise NotImplementedError("P3-02: implementar graficar_recompensa")
+    import matplotlib.pyplot as plt
+
+    tendencia = media_movil(historial["recompensa"], ventana)
+    if ax is None:
+        _, ax = plt.subplots()
+    ax.plot(historial["episodio"], historial["recompensa"], alpha=0.25, color="C0", label="Por episodio")
+    ax.plot(historial["episodio"], tendencia, linewidth=2, color="C0", label=f"Media móvil ({ventana})")
+    ax.set(title=titulo or "Recompensa durante el entrenamiento", xlabel="Episodio",
+           ylabel="Recompensa acumulada")
+    ax.legend()
+    return ax.figure
 
 
 def graficar_pasos(historial: pd.DataFrame, ventana: int = 100, solo_exitosos: bool = False,
                    titulo: str | None = None, ax=None) -> Figure:
     """Pasos por episodio con media móvil; ``solo_exitosos`` filtra exito==True (R-4.5-c)."""
-    raise NotImplementedError("P3-02: implementar graficar_pasos")
+    import matplotlib.pyplot as plt
+
+    datos = historial.loc[historial["exito"]] if solo_exitosos else historial
+    # Al filtrar, la ventana cuenta episodios exitosos y conserva su número original.
+    tendencia = media_movil(datos["pasos"], ventana)
+    if ax is None:
+        _, ax = plt.subplots()
+    ax.plot(datos["episodio"], datos["pasos"], alpha=0.25, color="C0", label="Por episodio")
+    etiqueta = "Media móvil de éxitos" if solo_exitosos else "Media móvil"
+    ax.plot(datos["episodio"], tendencia, linewidth=2, color="C0", label=f"{etiqueta} ({ventana})")
+    titulo_base = "Pasos en episodios exitosos" if solo_exitosos else "Pasos durante el entrenamiento"
+    ax.set(title=titulo or titulo_base, xlabel="Episodio", ylabel="Duración (pasos)")
+    ax.legend()
+    return ax.figure
 
 
 def graficar_exito(historial: pd.DataFrame, ventana: int = 100, titulo: str | None = None, ax=None) -> Figure:
     """Tasa de éxito móvil (proporción 0–1) por episodio."""
-    raise NotImplementedError("P3-02: implementar graficar_exito")
+    import matplotlib.pyplot as plt
+
+    tendencia = media_movil(historial["exito"], ventana)
+    if ax is None:
+        _, ax = plt.subplots()
+    ax.plot(historial["episodio"], tendencia, color="C0", label=f"Media móvil ({ventana})")
+    ax.set(title=titulo or "Tasa de éxito durante el entrenamiento", xlabel="Episodio",
+           ylabel="Tasa de éxito (proporción)", ylim=(0, 1))
+    ax.legend()
+    return ax.figure
 
 
 def evolucion_estado(instantaneas: dict[int, np.ndarray], estado: int, nombres_acciones: list[str]) -> pd.DataFrame:
     """Una fila por instantánea (índice = episodio), columnas = acciones + 'accion_preferida'."""
-    raise NotImplementedError("P3-02: implementar evolucion_estado")
+    if estado < 0:
+        raise IndexError("estado debe ser un índice no negativo.")
+    filas, episodios = [], []
+    for episodio, Q in sorted(instantaneas.items()):
+        if Q.ndim != 2 or Q.shape[1] != len(nombres_acciones):
+            raise ValueError("Los nombres de acciones deben coincidir con las columnas de Q.")
+        fila = Q[estado].tolist()
+        # argmax elige el primer máximo en caso de empate, igual que la política greedy.
+        fila.append(nombres_acciones[int(np.argmax(Q[estado]))])
+        filas.append(fila)
+        episodios.append(episodio)
+    tabla = pd.DataFrame(filas, index=episodios, columns=[*nombres_acciones, "accion_preferida"])
+    tabla.index.name = "episodio"
+    return tabla
 
 
 def graficar_evolucion_q(instantaneas: dict[int, np.ndarray], estado: int, nombres_acciones: list[str],
                          titulo: str | None = None, ax=None) -> Figure:
     """Q(estado, a) a lo largo de las instantáneas, una línea por acción; marca los cambios
     de acción preferida (R-4.5-b, R-4.4-c)."""
-    raise NotImplementedError("P3-02: implementar graficar_evolucion_q")
+    import matplotlib.pyplot as plt
+
+    tabla = evolucion_estado(instantaneas, estado, nombres_acciones)
+    if ax is None:
+        _, ax = plt.subplots()
+    for indice, nombre in enumerate(nombres_acciones):
+        ax.plot(tabla.index, tabla[nombre], color=f"C{indice % 10}", label=nombre)
+    preferidas = tabla["accion_preferida"].tolist()
+    primer_cambio = True
+    for indice in range(1, len(tabla)):
+        if preferidas[indice] != preferidas[indice - 1]:
+            ax.axvline(tabla.index[indice], color="gray", linestyle="--", alpha=0.6,
+                       label="Cambio de acción preferida" if primer_cambio else None)
+            primer_cambio = False
+    ax.set(title=titulo or f"Evolución de Q en el estado {estado}", xlabel="Episodio",
+           ylabel="Valor Q (recompensa descontada)")
+    ax.legend()
+    return ax.figure
 
 
 # ============================================================ 3. Evaluación (P3-03)
