@@ -244,13 +244,24 @@ def graficar_evolucion_q(instantaneas: dict[int, np.ndarray], estado: int, nombr
 
 # ============================================================ 3. Evaluación (P3-03)
 def politica_greedy(Q: np.ndarray) -> Callable[[int], int]:
-    """Política que siempre elige argmax Q[s] (sin exploración, sin modificar Q)."""
-    raise NotImplementedError("P3-03: implementar politica_greedy")
+    """Consulta argmax Q[s] sin explorar; los empates favorecen el primer índice."""
+    if Q.ndim != 2 or 0 in Q.shape:
+        raise ValueError("Q debe ser una tabla 2D no vacía.")
+
+    def elegir(estado):
+        if estado < 0 or estado >= Q.shape[0]:
+            raise IndexError("El estado está fuera de la tabla Q.")
+        return int(np.argmax(Q[estado]))
+
+    return elegir
 
 
 def politica_aleatoria(n_acciones: int, semilla: int) -> Callable[[int], int]:
     """Política uniforme aleatoria con su propio np.random.default_rng(semilla)."""
-    raise NotImplementedError("P3-03: implementar politica_aleatoria")
+    if not isinstance(n_acciones, (int, np.integer)) or n_acciones < 1:
+        raise ValueError("n_acciones debe ser un entero positivo.")
+    rng = np.random.default_rng(semilla)
+    return lambda estado: int(rng.integers(n_acciones))
 
 
 def evaluar_politica(
@@ -269,13 +280,81 @@ def evaluar_politica(
       "ultima_recompensa", "recogidas_ilegales", "entregas_ilegales"}.
     - Recogidas/entregas ilegales: acción 4/5 con recompensa -10 (Taxi); en CartPole quedan 0.
     - Si ``Q_vigilada`` no es None: hash antes/después → ``q_sin_cambios`` (R-4.7-b).
+    - El llamador comparte las semillas entre agentes y las separa del entrenamiento.
+    - La desviación estándar es poblacional (ddof=0); sin éxitos, su media de pasos es None.
     """
-    raise NotImplementedError("P3-03: implementar evaluar_politica")
+    import hashlib
+
+    semillas = list(semillas)
+    if len(semillas) < 100:
+        raise ValueError("La evaluación requiere al menos 100 episodios.")
+    if any(not isinstance(semilla, (int, np.integer)) for semilla in semillas):
+        raise ValueError("Las semillas deben ser enteras.")
+    hash_antes = None if Q_vigilada is None else hashlib.sha256(Q_vigilada.tobytes()).digest()
+    filas = []
+    env = crear_env()
+    try:
+        entorno = env.spec.id
+        for semilla in semillas:
+            observacion, _ = env.reset(seed=int(semilla))
+            estado = int(codificar_estado(observacion))
+            terminado = truncado = False
+            recompensa_total = 0.0
+            pasos, recogidas_ilegales, entregas_ilegales = 0, 0, 0
+            while not (terminado or truncado):
+                accion = politica(estado)
+                observacion, recompensa, terminado, truncado, _ = env.step(accion)
+                estado = int(codificar_estado(observacion))
+                recompensa_total += float(recompensa)
+                pasos += 1
+                if recompensa == -10:
+                    recogidas_ilegales += int(accion == 4)
+                    entregas_ilegales += int(accion == 5)
+            resumen = {
+                "recompensa": recompensa_total, "pasos": pasos,
+                "terminado": bool(terminado), "truncado": bool(truncado),
+                "ultima_recompensa": float(recompensa),
+                "recogidas_ilegales": recogidas_ilegales, "entregas_ilegales": entregas_ilegales,
+            }
+            filas.append({"semilla": int(semilla), **resumen, "exito": bool(es_exito(resumen))})
+    finally:
+        env.close()
+    detalle = pd.DataFrame(filas)
+    exitosos = detalle.loc[detalle["exito"], "pasos"]
+    q_sin_cambios = None
+    if Q_vigilada is not None:
+        q_sin_cambios = hash_antes == hashlib.sha256(Q_vigilada.tobytes()).digest()
+    metricas = {
+        "agente": nombre_agente, "entorno": entorno, "episodios": len(semillas),
+        "semillas": {"inicio": int(min(semillas)), "fin": int(max(semillas))},
+        "recompensa_media": float(detalle["recompensa"].mean()),
+        # Desviación poblacional de todos los episodios evaluados (ddof=0).
+        "recompensa_std": float(detalle["recompensa"].std(ddof=0)),
+        "tasa_exito": float(detalle["exito"].mean()),
+        "pasos_medios": float(detalle["pasos"].mean()),
+        "pasos_medios_exitosos": None if exitosos.empty else float(exitosos.mean()),
+        "recogidas_ilegales_total": int(detalle["recogidas_ilegales"].sum()),
+        "entregas_ilegales_total": int(detalle["entregas_ilegales"].sum()),
+        "q_sin_cambios": q_sin_cambios,
+    }
+    return metricas, detalle
 
 
 def comparar_agentes(metricas: list[dict]) -> pd.DataFrame:
     """Tabla lado a lado (una columna por agente) con los indicadores de R-4.7-c/d."""
-    raise NotImplementedError("P3-03: implementar comparar_agentes")
+    campos = {
+        "recompensa_media": "Recompensa promedio",
+        "recompensa_std": "Desviación estándar de recompensas",
+        "tasa_exito": "Tasa de éxito (proporción)",
+        "pasos_medios": "Pasos promedio",
+        "pasos_medios_exitosos": "Pasos promedio en episodios exitosos",
+        "recogidas_ilegales_total": "Recogidas penalizadas (total)",
+        "entregas_ilegales_total": "Entregas penalizadas (total)",
+        "q_sin_cambios": "Q sin cambios",
+    }
+    filas = [[registro[campo] for campo in campos] for registro in metricas]
+    return pd.DataFrame(filas, index=[registro["agente"] for registro in metricas],
+                        columns=list(campos.values())).T
 
 
 # =========================================================== 4. Experimentos (P3-04)

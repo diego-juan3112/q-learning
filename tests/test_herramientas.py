@@ -8,6 +8,8 @@ import numpy as np
 import pytest
 import pandas as pd
 import matplotlib
+import gymnasium as gym
+from types import SimpleNamespace
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -15,11 +17,12 @@ from matplotlib.figure import Figure
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
-from contratos import cargar_resultado, validar_config, validar_historial, validar_trazas
+from contratos import cargar_resultado, validar_config, validar_historial, validar_trazas, validar_metricas, ErrorContrato
 from herramientas_rl import (
     FILAS_TABLA_44, explicar_actualizacion, seleccionar_actualizaciones, tabla_actualizaciones,
     media_movil, graficar_recompensa, graficar_pasos, graficar_exito,
     evolucion_estado, graficar_evolucion_q,
+    politica_greedy, politica_aleatoria, evaluar_politica, comparar_agentes,
 )
 
 
@@ -259,3 +262,138 @@ def test_evolucion_rechaza_estado_fuera_de_rango(estado):
 def test_evolucion_rechaza_nombres_incompatibles():
     with pytest.raises(ValueError):
         evolucion_estado({1: np.zeros((1, 2))}, 0, ["a"])
+
+
+def test_politicas_acciones_validas_empates_y_reproducibilidad():
+    Q = np.array([[3., 3.], [-4., -1.]])
+    antes = Q.copy()
+    greedy = politica_greedy(Q)
+    assert [greedy(s) for s in [0, 1, 0]] == [0, 1, 0]
+    np.testing.assert_array_equal(Q, antes)
+    primera, segunda = politica_aleatoria(6, 42), politica_aleatoria(6, 42)
+    acciones = [primera(0) for _ in range(200)]
+    assert acciones == [segunda(0) for _ in range(200)]
+    assert set(acciones) == set(range(6))
+    with pytest.raises(IndexError):
+        greedy(-1)
+    with pytest.raises(IndexError):
+        greedy(2)
+    with pytest.raises(ValueError):
+        politica_greedy(np.zeros((0, 2)))
+    with pytest.raises(ValueError):
+        politica_aleatoria(0, 42)
+
+
+def test_evaluacion_taxi_fixture_reproducible_y_semillas_compartidas():
+    resultado = cargar_resultado(RAIZ / "tests" / "fixtures", "taxi_mini")
+    semillas = range(10_000, 10_100)
+    exito = lambda ep: ep["terminado"] and ep["ultima_recompensa"] == 20
+    crear_env = lambda: gym.make("Taxi-v4")
+    antes = resultado.Q.copy()
+    parametros = (crear_env, politica_greedy(resultado.Q), semillas, int, exito, "q_learning", resultado.Q)
+    metricas, detalle = evaluar_politica(*parametros)
+    repetidas, detalle_repetido = evaluar_politica(*parametros)
+    validar_metricas(metricas)
+    assert metricas == repetidas and detalle.equals(detalle_repetido)
+    assert metricas["q_sin_cambios"] is True
+    assert detalle["semilla"].tolist() == list(semillas)
+    assert metricas["semillas"] == {"inicio": 10000, "fin": 10099}
+    np.testing.assert_array_equal(resultado.Q, antes)
+    aleatorio, azar = evaluar_politica(crear_env, politica_aleatoria(6, 42), semillas, int, exito, "aleatorio")
+    repetido, azar_repetido = evaluar_politica(crear_env, politica_aleatoria(6, 42), semillas, int, exito, "aleatorio")
+    validar_metricas(aleatorio)
+    assert aleatorio == repetido and azar.equals(azar_repetido)
+    assert aleatorio["q_sin_cambios"] is None
+    assert azar["semilla"].tolist() == detalle["semilla"].tolist()
+    assert aleatorio["recogidas_ilegales_total"] == int(azar["recogidas_ilegales"].sum())
+    assert aleatorio["entregas_ilegales_total"] == int(azar["entregas_ilegales"].sum())
+    tabla = comparar_agentes([metricas, aleatorio])
+    assert list(tabla.columns) == ["q_learning", "aleatorio"]
+    assert tabla.loc["Recompensa promedio", "q_learning"] == metricas["recompensa_media"]
+    assert tabla.loc["Pasos promedio en episodios exitosos", "aleatorio"] == aleatorio["pasos_medios_exitosos"]
+    assert tabla.loc["Q sin cambios", "q_learning"] is True
+
+
+def test_evaluacion_cartpole_sin_metricas_ilegales():
+    Q = np.array([[0., 1.], [1., 0.]])
+    metricas, detalle = evaluar_politica(
+        lambda: gym.make("CartPole-v1"), politica_greedy(Q), range(10000, 10100),
+        lambda obs: int(obs[2] >= 0),
+        lambda ep: ep["pasos"] == 500 and not ep["terminado"], "q_learning", Q,
+    )
+    validar_metricas(metricas)
+    assert metricas["entorno"] == "CartPole-v1"
+    assert metricas["q_sin_cambios"] is True
+    assert metricas["recogidas_ilegales_total"] == metricas["entregas_ilegales_total"] == 0
+    np.testing.assert_array_equal(detalle["recompensa"], detalle["pasos"])
+
+
+class EntornoMetricasPrueba:
+    """Caso sintético: semillas pares entregan; impares truncan (no es evidencia académica)."""
+    spec = SimpleNamespace(id="Taxi-v4")
+
+    def __init__(self):
+        self.cerrado = False
+
+    def reset(self, seed=None):
+        self.paso = 0
+        self.entrega = seed % 2 == 0
+        return 0, {}
+
+    def step(self, accion):
+        self.paso += 1
+        if self.entrega:
+            recompensa = 20.0 if self.paso == 3 else -10.0
+            return self.paso, recompensa, self.paso == 3, False, {}
+        return self.paso, -1.0, False, self.paso == 2, {}
+
+    def close(self):
+        self.cerrado = True
+
+
+def test_metricas_con_valores_conocidos_y_deteccion_de_mutaciones():
+    env = EntornoMetricasPrueba()
+    Q = np.zeros((4, 6))
+    metricas, detalle = evaluar_politica(
+        lambda: env, lambda s: [4, 5, 0][s], range(10000, 10100), int,
+        lambda ep: ep["terminado"] and ep["ultima_recompensa"] == 20, "q_learning", Q,
+    )
+    validar_metricas(metricas)
+    assert env.cerrado
+    assert metricas["recompensa_media"] == -1
+    assert metricas["recompensa_std"] == 1
+    assert metricas["tasa_exito"] == 0.5
+    assert metricas["pasos_medios"] == 2.5
+    assert metricas["pasos_medios_exitosos"] == 3
+    assert metricas["recogidas_ilegales_total"] == metricas["entregas_ilegales_total"] == 50
+    assert detalle["terminado"].sum() == detalle["truncado"].sum() == 50
+
+    def politica_modifica_q(estado):
+        Q[0, 0] += 1
+        return 0
+
+    alteradas, _ = evaluar_politica(
+        EntornoMetricasPrueba, politica_modifica_q, range(10000, 10100), int,
+        lambda ep: False, "q_learning", Q,
+    )
+    assert alteradas["q_sin_cambios"] is False
+    assert alteradas["pasos_medios_exitosos"] is None
+    with pytest.raises(ErrorContrato):
+        validar_metricas(alteradas)
+
+
+def test_evaluacion_cierra_entorno_ante_error():
+    env = EntornoMetricasPrueba()
+
+    def politica_falla(estado):
+        raise RuntimeError("Fallo controlado de la política")
+
+    with pytest.raises(RuntimeError, match="Fallo controlado"):
+        evaluar_politica(lambda: env, politica_falla, range(10000, 10100), int, lambda ep: False, "aleatorio")
+    assert env.cerrado
+
+
+@pytest.mark.parametrize("semillas", [[], range(99), [1.5] * 100])
+def test_evaluacion_rechaza_semillas_invalidas(semillas):
+    with pytest.raises(ValueError):
+        evaluar_politica(EntornoMetricasPrueba, lambda s: 0, semillas, int, lambda ep: False, "aleatorio")
