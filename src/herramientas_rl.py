@@ -4,8 +4,8 @@ Dueño: Integrante 3 (aisc7). Contrato: contracts/20_api_herramientas.md.
 
 Estas funciones NO dependen del entorno: trabajan con la tabla Q (2D), el historial,
 las trazas y funciones ``crear_env`` / ``codificar_estado`` / ``es_exito`` que cada
-notebook define. Cada función lanza ``NotImplementedError`` hasta que se implementa en
-las issues P3-01 … P3-05. Al publicar ``herramientas-v1`` (P3-06) ninguna debe lanzarlo.
+notebook define. Las funciones implementan el contrato 20; hay ejemplos ejecutables
+de todas ellas en ``notebooks/laboratorio/P3_demo_herramientas.ipynb``.
 
 Reglas:
 - No cambies firmas: solo agrega parámetros opcionales al FINAL.
