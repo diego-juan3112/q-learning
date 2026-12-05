@@ -452,10 +452,88 @@ def demostrar_episodios(
     acción), accion_elegida, recompensa, terminado, truncado. No descarta fallidos.
     ``exito`` se calcula con ``es_exito`` (mismo resumen que en evaluar_politica); si es
     None, queda como None.
+    Si se limita la animación, se muestrean imágenes conservando inicio y final;
+    el seguimiento siempre contiene todos los pasos del episodio.
     """
-    raise NotImplementedError("P3-05: implementar demostrar_episodios")
+    import hashlib
+    import io
+    import math
+    from PIL import Image
+
+    if not isinstance(max_fotogramas, int) or max_fotogramas < 2:
+        raise ValueError("max_fotogramas debe ser un entero mayor o igual a 2.")
+    politica = politica_greedy(Q)
+    if len(nombres_acciones) != Q.shape[1] or len(set(nombres_acciones)) != len(nombres_acciones):
+        raise ValueError("Debe haber un nombre único por acción de Q.")
+    hash_antes = hashlib.sha256(Q.tobytes()).digest()
+    resultados = []
+    env = crear_env_render()
+    try:
+        if env.action_space.n != Q.shape[1]:
+            raise ValueError("Las acciones del entorno deben coincidir con las columnas de Q.")
+        limite = env.spec.max_episode_steps
+        intervalo = max(1, math.ceil(limite / (max_fotogramas - 1))) if limite else 1
+        ms_por_paso = 400 if env.spec.id == "Taxi-v4" else 50
+        for semilla in semillas:
+            observacion, _ = env.reset(seed=int(semilla))
+            estado = int(codificar_estado(observacion))
+            fotogramas = [Image.fromarray(env.render())]
+            pasos_fotogramas = [0]
+            seguimiento = []
+            terminado = truncado = False
+            recompensa_total = 0.0
+            pasos, recogidas_ilegales, entregas_ilegales = 0, 0, 0
+            while not (terminado or truncado):
+                valores_q = Q[estado].copy()
+                accion = politica(estado)
+                observacion, recompensa, terminado, truncado, _ = env.step(accion)
+                pasos += 1
+                recompensa_total += float(recompensa)
+                if recompensa == -10:
+                    recogidas_ilegales += int(accion == 4)
+                    entregas_ilegales += int(accion == 5)
+                seguimiento.append({
+                    "paso": pasos, "estado": estado,
+                    **{f"Q_{nombre}": float(valor) for nombre, valor in zip(nombres_acciones, valores_q)},
+                    "accion_elegida": accion, "recompensa": float(recompensa),
+                    "terminado": bool(terminado), "truncado": bool(truncado),
+                })
+                if pasos % intervalo == 0 or terminado or truncado:
+                    imagen = Image.fromarray(env.render())
+                    if len(fotogramas) < max_fotogramas:
+                        fotogramas.append(imagen)
+                        pasos_fotogramas.append(pasos)
+                    elif terminado or truncado:
+                        fotogramas[-1] = imagen
+                        pasos_fotogramas[-1] = pasos
+                estado = int(codificar_estado(observacion))
+            resumen = {
+                "recompensa": recompensa_total, "pasos": pasos,
+                "terminado": bool(terminado), "truncado": bool(truncado),
+                "ultima_recompensa": float(recompensa),
+                "recogidas_ilegales": recogidas_ilegales, "entregas_ilegales": entregas_ilegales,
+            }
+            # Cada imagen dura los pasos que representa, incluso al muestrear.
+            duraciones = [ms_por_paso * (siguiente - actual)
+                          for actual, siguiente in zip(pasos_fotogramas, pasos_fotogramas[1:])]
+            duraciones.append(ms_por_paso)
+            buffer = io.BytesIO()
+            fotogramas[0].save(buffer, format="GIF", save_all=True, append_images=fotogramas[1:],
+                               duration=duraciones, loop=0)
+            resultados.append({
+                "semilla": int(semilla), "exito": None if es_exito is None else bool(es_exito(resumen)),
+                "recompensa": recompensa_total, "pasos": pasos,
+                "gif_bytes": buffer.getvalue(), "seguimiento": pd.DataFrame(seguimiento),
+            })
+            if hash_antes != hashlib.sha256(Q.tobytes()).digest():
+                raise RuntimeError("Q cambió durante la demostración.")
+    finally:
+        env.close()
+    return resultados
 
 
 def mostrar_gif(gif_bytes: bytes):
     """Muestra un GIF en el notebook con IPython.display.Image(data=..., format='gif')."""
-    raise NotImplementedError("P3-05: implementar mostrar_gif")
+    from IPython.display import Image, display
+
+    display(Image(data=gif_bytes, format="gif"))
