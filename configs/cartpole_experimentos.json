@@ -1,0 +1,44 @@
+{
+  "base": {
+    "nombre": "base",
+    "entorno": "CartPole-v1",
+    "episodios": 5000,
+    "alpha": 0.1,
+    "alpha_minimo": 0.05,
+    "decaimiento_alpha": 0.9999,
+    "gamma": 0.995,
+    "epsilon_inicial": 1.0,
+    "epsilon_minimo": 0.01,
+    "decaimiento_epsilon": 0.9997,
+    "max_pasos_episodio": 500,
+    "semilla": 42,
+    "episodios_traza": [1, 2, 100, 5000],
+    "episodios_instantanea": [1, 10, 100, 1000, 2500, 5000],
+    "discretizacion": {
+      "bins": [3, 3, 6, 6],
+      "limites": [
+        [-2.4, 2.4],
+        [-1.381038, 1.343062],
+        [-0.2095, 0.2095],
+        [-1.977681, 2.047204]
+      ]
+    },
+    "notas": "Presupuesto uniforme de 5000 episodios para comparar base y variantes en un tiempo manejable; la configuración final base de P1-04 se entrenó con 20000 episodios."
+  },
+  "variantes": [
+    {
+      "nombre": "gamma_0.90",
+      "cambios": {
+        "gamma": 0.9
+      },
+      "hipotesis": "Con gamma 0,90 frente a 0,995, espero que el agente valore menos la supervivencia a largo plazo y alcance 195 más tarde o termine con menor recompensa media; el resultado final también podría ser menos estable."
+    },
+    {
+      "nombre": "epsilon_rapido",
+      "cambios": {
+        "decaimiento_epsilon": 0.999
+      },
+      "hipotesis": "Con un decaimiento de epsilon más rápido, 0,999 frente a 0,9997, espero más explotación temprana y una media inicial mayor, pero menor cobertura de estados y posible caída en estabilidad o resultado final."
+    }
+  ]
+}
