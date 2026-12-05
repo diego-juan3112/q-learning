@@ -6,12 +6,20 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import pandas as pd
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 from contratos import cargar_resultado, validar_config, validar_historial, validar_trazas
 from herramientas_rl import (
     FILAS_TABLA_44, explicar_actualizacion, seleccionar_actualizaciones, tabla_actualizaciones,
+    media_movil, graficar_recompensa, graficar_pasos, graficar_exito,
+    evolucion_estado, graficar_evolucion_q,
 )
 
 
@@ -154,3 +162,100 @@ def test_parametros_invalidos(valor):
 def test_tabla_rechaza_indices_fuera_de_rango(indice):
     with pytest.raises(IndexError):
         tabla_actualizaciones([ejemplo_actualizacion()], [indice])
+
+
+def test_media_movil_valores_y_longitud():
+    np.testing.assert_allclose(media_movil(np.array([2, 4, 9]), 2), [2, 3, 6.5])
+    np.testing.assert_allclose(media_movil(pd.Series([2, 4, 9], index=[4, 8, 20]), 10), [2, 3, 5])
+    assert media_movil(np.array([]), 2).size == 0
+
+
+@pytest.mark.parametrize("ventana", [0, -1, 1.5])
+def test_media_movil_rechaza_ventanas_invalidas(ventana):
+    with pytest.raises(ValueError):
+        media_movil(np.array([1, 2]), ventana)
+
+
+@pytest.mark.parametrize("nombre", ["recompensa", "pasos", "exitosos", "exito", "q"])
+@pytest.mark.parametrize("con_eje", [False, True])
+def test_graficas_fixture_figura_ejes_y_datos(nombre, con_eje):
+    resultado = cargar_resultado(RAIZ / "tests" / "fixtures", "taxi_mini")
+    historial_antes = resultado.historial.copy(deep=True)
+    instantaneas_antes = {ep: Q.copy() for ep, Q in resultado.instantaneas.items()}
+    eje = plt.subplots()[1] if con_eje else None
+    funciones = {
+        "recompensa": lambda: graficar_recompensa(resultado.historial, ventana=20, ax=eje),
+        "pasos": lambda: graficar_pasos(resultado.historial, ventana=20, ax=eje),
+        "exitosos": lambda: graficar_pasos(resultado.historial, ventana=20, solo_exitosos=True, ax=eje),
+        "exito": lambda: graficar_exito(resultado.historial, ventana=20, ax=eje),
+        "q": lambda: graficar_evolucion_q(resultado.instantaneas, 86, [str(a) for a in range(6)], ax=eje),
+    }
+    figura = funciones[nombre]()
+    try:
+        assert isinstance(figura, Figure)
+        ax = figura.axes[0]
+        if con_eje:
+            assert ax is eje and figura is eje.figure
+        assert ax.get_title() and ax.get_xlabel() and ax.get_ylabel()
+        assert ax.get_legend() is not None
+        if nombre == "q":
+            for accion in range(6):
+                np.testing.assert_allclose(ax.lines[accion].get_ydata(),
+                                           [Q[86, accion] for _, Q in sorted(resultado.instantaneas.items())])
+        else:
+            datos = resultado.historial
+            if nombre == "exitosos":
+                datos = datos.loc[datos["exito"]]
+                assert "exitosos" in ax.get_title()
+            columna = "exito" if nombre == "exito" else "recompensa" if nombre == "recompensa" else "pasos"
+            np.testing.assert_array_equal(ax.lines[0].get_xdata(), datos["episodio"])
+            np.testing.assert_allclose(ax.lines[-1].get_ydata(),
+                                       datos[columna].rolling(20, min_periods=1).mean())
+            if nombre == "exito":
+                assert ax.get_ylim() == (0, 1)
+        assert resultado.historial.equals(historial_antes)
+        for ep, Q in resultado.instantaneas.items():
+            np.testing.assert_array_equal(Q, instantaneas_antes[ep])
+    finally:
+        plt.close(figura)
+
+
+def test_evolucion_ordena_instantaneas_y_marca_cambios():
+    instantaneas = {30: np.array([[0., 3.]]), 1: np.array([[0., 0.]]), 10: np.array([[2., 1.]])}
+    tabla = evolucion_estado(instantaneas, 0, ["izquierda", "derecha"])
+    assert list(tabla.index) == [1, 10, 30]
+    assert tabla.index.name == "episodio"
+    assert list(tabla.columns) == ["izquierda", "derecha", "accion_preferida"]
+    assert tabla["accion_preferida"].tolist() == ["izquierda", "izquierda", "derecha"]
+    np.testing.assert_array_equal(tabla["derecha"], [0, 1, 3])
+    figura = graficar_evolucion_q(instantaneas, 0, ["izquierda", "derecha"], titulo="Título propio")
+    try:
+        eje = figura.axes[0]
+        assert eje.get_title() == "Título propio"
+        assert len(eje.lines) == 3
+        np.testing.assert_array_equal(eje.lines[2].get_xdata(), [30, 30])
+        assert eje.lines[0].get_color() == "C0" and eje.lines[1].get_color() == "C1"
+    finally:
+        plt.close(figura)
+
+
+def test_pasos_sin_exitos_y_evolucion_vacia():
+    historial = pd.DataFrame({"episodio": [1, 2], "pasos": [200, 200], "exito": [False, False]})
+    figura = graficar_pasos(historial, solo_exitosos=True, titulo="Sin éxitos")
+    try:
+        assert figura.axes[0].get_title() == "Sin éxitos"
+        assert len(figura.axes[0].lines[0].get_xdata()) == 0
+    finally:
+        plt.close(figura)
+    assert evolucion_estado({}, 0, ["a", "b"]).shape == (0, 3)
+
+
+@pytest.mark.parametrize("estado", [-1, 1])
+def test_evolucion_rechaza_estado_fuera_de_rango(estado):
+    with pytest.raises(IndexError):
+        evolucion_estado({1: np.zeros((1, 2))}, estado, ["a", "b"])
+
+
+def test_evolucion_rechaza_nombres_incompatibles():
+    with pytest.raises(ValueError):
+        evolucion_estado({1: np.zeros((1, 2))}, 0, ["a"])
