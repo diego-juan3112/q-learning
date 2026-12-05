@@ -1,0 +1,35 @@
+{
+  "base": {
+    "nombre": "base",
+    "entorno": "Taxi-v4",
+    "episodios": 5000,
+    "alpha": 0.1,
+    "gamma": 0.95,
+    "epsilon_inicial": 1.0,
+    "epsilon_minimo": 0.05,
+    "decaimiento_epsilon": 0.999,
+    "max_pasos_episodio": 200,
+    "semilla": 42,
+    "episodios_traza": [1, 2, 50, 500, 5000],
+    "episodios_instantanea": [1, 10, 50, 100, 250, 500, 1000, 2000, 3500, 5000],
+    "discretizacion": null,
+    "notas": "Igual a configs/taxi_base.json (P2-04), para que la base del experimento sea el mismo entrenamiento de la §5."
+  },
+  "variantes": [
+    {
+      "nombre": "gamma_0.6",
+      "cambios": {"gamma": 0.6},
+      "hipotesis": "Con γ = 0,6 el +20 se desvanece rápido hacia atrás: convergido, un estado a 5 acciones de la entrega vale ≈ 0,42 y desde unas 6 acciones todos los valores se aplastan cerca del límite −1/(1−γ) = −2,5. Esperamos que la media móvil se vuelva positiva más o menos igual de rápido que la base (los estados cercanos aprenden igual), pero que lejos de la meta las 6 acciones queden casi empatadas y la política greedy sea menos eficiente: más pasos medios o algún episodio truncado."
+    },
+    {
+      "nombre": "decaimiento_0.995",
+      "cambios": {"decaimiento_epsilon": 0.995},
+      "hipotesis": "Con d = 0,995, ε llega a su mínimo (0,05) en el episodio 599 en vez del 2996. Esperamos que la media móvil pase a positiva mucho antes que en la base (episodio 2067), porque el agente deja pronto de pagar acciones aleatorias e ilegales. El riesgo es explorar poco: algunos estados poco visitados podrían quedar mal estimados, así que el resultado final podría ser igual o algo peor que la base."
+    },
+    {
+      "nombre": "alpha_0.05",
+      "cambios": {"alpha": 0.05},
+      "hipotesis": "Con α = 0,05 cada actualización corrige la mitad que en la base, así que el +20 tarda el doble de actualizaciones en propagarse hacia atrás. Esperamos que la media móvil se vuelva positiva más tarde que en la base. Como Taxi es determinista, un α pequeño no aporta estabilidad extra (no hay ruido que promediar), así que no esperamos una curva final más estable, y quizá a los 5000 episodios los estados lejanos todavía no hayan convergido."
+    }
+  ]
+}
