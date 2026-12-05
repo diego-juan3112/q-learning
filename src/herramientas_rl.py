@@ -66,18 +66,82 @@ def explicar_actualizacion(registro: dict, decimales: int = 4) -> str:
     Si ``registro["terminado"]`` es True, debe indicar que no hay término futuro y que
     el objetivo es solo r.
     """
-    raise NotImplementedError("P3-01: implementar explicar_actualizacion")
+    if not isinstance(decimales, int) or decimales < 0:
+        raise ValueError("decimales debe ser un entero no negativo.")
+
+    def formatear(valor):
+        texto = f"{valor:.{decimales}f}"
+        if decimales:
+            texto = texto.rstrip("0").rstrip(".")
+        texto = texto.replace(".", ",")
+        return f"({texto})" if valor < 0 else texto
+
+    q = formatear(registro["q_anterior"])
+    alpha = formatear(registro["alpha"])
+    recompensa = formatear(registro["recompensa"])
+    if registro["terminado"]:
+        formula = "Q nuevo = Q(s,a) + α [r − Q(s,a)]"
+        nota = "Sin término futuro (episodio terminado): objetivo = r."
+        sustitucion = f"        = {q} + {alpha} [{recompensa} − {q}]"
+    else:
+        formula = "Q nuevo = Q(s,a) + α [r + γ·max Q(s′,a′) − Q(s,a)]"
+        nota = "El truncamiento conserva el término futuro." if registro["truncado"] else ""
+        gamma = formatear(registro["gamma"])
+        futuro = formatear(registro["max_q_siguiente"])
+        sustitucion = f"        = {q} + {alpha} [{recompensa} + {gamma} × {futuro} − {q}]"
+    cambio = registro["q_nuevo"] - registro["q_anterior"]
+    cambio_texto = f"{cambio:+.{decimales}f}".replace(".", ",")
+    lineas = [formula, sustitucion,
+              f"        = {q} + {alpha} × {formatear(registro['error_td'])}",
+              f"        = {formatear(registro['q_nuevo'])}   (cambio: {cambio_texto})"]
+    texto = "```text\n" + "\n".join(lineas) + "\n```"
+    return nota + "\n\n" + texto if nota else texto
 
 
 def tabla_actualizaciones(trazas: list[dict], indices: list[int]) -> pd.DataFrame:
     """Tabla de la sección 4.4: filas = FILAS_TABLA_44, una columna por índice elegido."""
-    raise NotImplementedError("P3-01: implementar tabla_actualizaciones")
+    columnas, nombres = [], []
+    for indice in indices:
+        if indice < 0 or indice >= len(trazas):
+            raise IndexError("El índice de traza está fuera de rango.")
+        registro = trazas[indice]
+        futuro = "Sin futuro (terminado)" if registro["terminado"] else str(registro["max_q_siguiente"]).replace(".", ",")
+        valores = [
+            f"{registro['episodio']}, {registro['paso']}",
+            f"{registro['estado']}, {registro['accion']}",
+            registro["estado_siguiente"], registro["recompensa"],
+            registro["q_anterior"], futuro, registro["objetivo"],
+            registro["error_td"], registro["q_nuevo"],
+        ]
+        columnas.append([str(valor).replace(".", ",") for valor in valores])
+        nombres.append(f"Ep. {registro['episodio']} · paso {registro['paso']}")
+    # La lista conserva una columna por índice, incluso si se repite un título.
+    return pd.DataFrame(columnas, index=nombres, columns=FILAS_TABLA_44).T
 
 
 def seleccionar_actualizaciones(trazas: list[dict], n: int = 3) -> list[int]:
     """Sugiere ``n`` índices ilustrativos y distintos: terminal, penalización (r < -1) si
     existe, y propagación (max_q_siguiente > 0). Completa con otros si faltan."""
-    raise NotImplementedError("P3-01: implementar seleccionar_actualizaciones")
+    if not isinstance(n, int) or n < 0:
+        raise ValueError("n debe ser un entero no negativo.")
+    seleccionados = []
+    prioridades = [
+        [i for i, registro in enumerate(trazas) if registro["terminado"]],
+        [i for i, registro in enumerate(trazas) if registro["recompensa"] < -1],
+        [i for i, registro in enumerate(trazas)
+         if not registro["terminado"] and registro["max_q_siguiente"] > 0],
+    ]
+    for candidatos in prioridades:
+        for indice in candidatos:
+            if len(seleccionados) < n and indice not in seleccionados:
+                seleccionados.append(indice)
+                break
+    for indice in range(len(trazas)):
+        if len(seleccionados) >= n:
+            break
+        if indice not in seleccionados:
+            seleccionados.append(indice)
+    return seleccionados
 
 
 # ============================================================= 2. Gráficas (P3-02)
