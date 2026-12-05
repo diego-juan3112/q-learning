@@ -1,0 +1,36 @@
+{
+  "q_learning": {
+    "agente": "q_learning",
+    "entorno": "CartPole-v1",
+    "episodios": 100,
+    "semillas": {
+      "inicio": 31000,
+      "fin": 31099
+    },
+    "recompensa_media": 500.0,
+    "recompensa_std": 0.0,
+    "tasa_exito": 1.0,
+    "pasos_medios": 500.0,
+    "pasos_medios_exitosos": 500.0,
+    "recogidas_ilegales_total": 0,
+    "entregas_ilegales_total": 0,
+    "q_sin_cambios": true
+  },
+  "aleatorio": {
+    "agente": "aleatorio",
+    "entorno": "CartPole-v1",
+    "episodios": 100,
+    "semillas": {
+      "inicio": 31000,
+      "fin": 31099
+    },
+    "recompensa_media": 22.61,
+    "recompensa_std": 11.937248426668518,
+    "tasa_exito": 0.0,
+    "pasos_medios": 22.61,
+    "pasos_medios_exitosos": null,
+    "recogidas_ilegales_total": 0,
+    "entregas_ilegales_total": 0,
+    "q_sin_cambios": null
+  }
+}
