@@ -1,0 +1,22 @@
+{
+  "nombre": "taxi_mini",
+  "entorno": "Taxi-v4",
+  "episodios": 300,
+  "alpha": 0.1,
+  "gamma": 0.95,
+  "epsilon_inicial": 1.0,
+  "epsilon_minimo": 0.05,
+  "decaimiento_epsilon": 0.999,
+  "max_pasos_episodio": 200,
+  "semilla": 42,
+  "episodios_traza": [
+    1,
+    300
+  ],
+  "episodios_instantanea": [
+    1,
+    150,
+    300
+  ],
+  "discretizacion": null
+}
