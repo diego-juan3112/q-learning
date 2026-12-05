@@ -1,0 +1,36 @@
+{
+  "q_learning": {
+    "agente": "q_learning",
+    "entorno": "Taxi-v4",
+    "episodios": 100,
+    "semillas": {
+      "inicio": 10000,
+      "fin": 10099
+    },
+    "recompensa_media": 8.05,
+    "recompensa_std": 2.5074887836239665,
+    "tasa_exito": 1.0,
+    "pasos_medios": 12.95,
+    "pasos_medios_exitosos": 12.95,
+    "recogidas_ilegales_total": 0,
+    "entregas_ilegales_total": 0,
+    "q_sin_cambios": true
+  },
+  "aleatorio": {
+    "agente": "aleatorio",
+    "entorno": "Taxi-v4",
+    "episodios": 100,
+    "semillas": {
+      "inicio": 10000,
+      "fin": 10099
+    },
+    "recompensa_media": -768.1,
+    "recompensa_std": 77.23282980701924,
+    "tasa_exito": 0.04,
+    "pasos_medios": 197.89,
+    "pasos_medios_exitosos": 147.25,
+    "recogidas_ilegales_total": 3179,
+    "entregas_ilegales_total": 3166,
+    "q_sin_cambios": null
+  }
+}
