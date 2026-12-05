@@ -1,6 +1,7 @@
 """Pruebas de datos de referencia y herramientas de trazas (issues #21 y #22)."""
 
 import copy
+import io
 import sys
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from types import SimpleNamespace
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.figure import Figure
+from PIL import Image
 
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
@@ -24,6 +26,7 @@ from herramientas_rl import (
     evolucion_estado, graficar_evolucion_q,
     politica_greedy, politica_aleatoria, evaluar_politica, comparar_agentes,
     ejecutar_experimentos, comparar_experimentos, resumen_experimentos,
+    demostrar_episodios, mostrar_gif,
 )
 from contratos import ResultadoEntrenamiento
 
@@ -494,3 +497,129 @@ def test_comparacion_requiere_base(resultados):
 def test_resumen_rechaza_cola_invalida(ultimos):
     with pytest.raises(ValueError):
         resumen_experimentos({"base": None}, 0, ultimos=ultimos)
+
+
+class EntornoDemoPrueba(EntornoMetricasPrueba):
+    """Render sintético con un color distinto por paso para comprobar inicio y final."""
+    spec = SimpleNamespace(id="Taxi-v4", max_episode_steps=3)
+    action_space = gym.spaces.Discrete(6)
+
+    def render(self):
+        return np.full((8, 8, 3), self.paso * 50, dtype=np.uint8)
+
+
+def test_demo_no_corta_episodios_y_conserva_inicio_final_en_memoria(monkeypatch):
+    env = EntornoDemoPrueba()
+    Q = np.zeros((4, 6))
+    Q[0, 4], Q[1, 5], Q[2, 0] = 1, 1, 1
+    antes = Q.copy()
+    nombres = [str(a) for a in range(6)]
+    guardar_original = Image.Image.save
+    destinos = []
+
+    def guardar_en_memoria(imagen, destino, *args, **kwargs):
+        assert isinstance(destino, io.BytesIO)
+        destinos.append(destino)
+        return guardar_original(imagen, destino, *args, **kwargs)
+
+    monkeypatch.setattr(Image.Image, "save", guardar_en_memoria)
+    resultados = demostrar_episodios(lambda: env, Q, int, [10000, 10001], nombres,
+                                     max_fotogramas=2,
+                                     es_exito=lambda ep: ep["terminado"] and ep["ultima_recompensa"] == 20)
+    assert env.cerrado and len(destinos) == 2
+    assert [r["semilla"] for r in resultados] == [10000, 10001]
+    assert [r["exito"] for r in resultados] == [True, False]
+    assert [r["pasos"] for r in resultados] == [3, 2]
+    assert [r["recompensa"] for r in resultados] == [0, -2]
+    for resultado in resultados:
+        tabla = resultado["seguimiento"]
+        assert list(tabla.columns) == ["paso", "estado", *[f"Q_{a}" for a in nombres],
+                                       "accion_elegida", "recompensa", "terminado", "truncado"]
+        assert tabla["paso"].tolist() == list(range(1, resultado["pasos"] + 1))
+        for _, fila in tabla.iterrows():
+            np.testing.assert_array_equal(fila[[f"Q_{a}" for a in nombres]].to_numpy(),
+                                          Q[int(fila["estado"])])
+            assert fila["accion_elegida"] == np.argmax(Q[int(fila["estado"])])
+        assert resultado["gif_bytes"].startswith(b"GIF8")
+        with Image.open(io.BytesIO(resultado["gif_bytes"])) as gif:
+            assert gif.n_frames == 2
+            assert np.array(gif.convert("RGB"))[0, 0, 0] == 0
+            gif.seek(1)
+            assert np.array(gif.convert("RGB"))[0, 0, 0] == resultado["pasos"] * 50
+            duracion = gif.info["duration"]
+            gif.seek(0)
+            assert gif.info["duration"] + duracion == 400 * (resultado["pasos"] + 1)
+    np.testing.assert_array_equal(Q, antes)
+
+
+@pytest.mark.parametrize("entorno", ["Taxi-v4", "CartPole-v1"])
+def test_demo_render_real_ambos_entornos(entorno):
+    if entorno == "Taxi-v4":
+        Q = cargar_resultado(RAIZ / "tests" / "fixtures", "taxi_mini").Q
+        codificar = int
+    else:
+        Q = np.zeros((2, 2))
+        codificar = lambda obs: int(obs[2] >= 0)
+    antes = Q.copy()
+    resultados = demostrar_episodios(lambda: gym.make(entorno, render_mode="rgb_array"),
+                                     Q, codificar, [2026, 2027],
+                                     [str(a) for a in range(Q.shape[1])], max_fotogramas=8)
+    assert len(resultados) == 2
+    for resultado in resultados:
+        tabla = resultado["seguimiento"]
+        assert resultado["exito"] is None
+        assert len(tabla) == resultado["pasos"]
+        assert tabla.iloc[-1]["terminado"] or tabla.iloc[-1]["truncado"]
+        assert resultado["recompensa"] == tabla["recompensa"].sum()
+        with Image.open(io.BytesIO(resultado["gif_bytes"])) as gif:
+            assert gif.format == "GIF" and 1 <= gif.n_frames <= 8
+    np.testing.assert_array_equal(Q, antes)
+
+
+def test_demo_cierra_entorno_ante_error_y_detecta_cambios():
+    env = EntornoDemoPrueba()
+
+    def codificar_falla(obs):
+        raise RuntimeError("Fallo controlado")
+
+    with pytest.raises(RuntimeError, match="Fallo controlado"):
+        demostrar_episodios(lambda: env, np.zeros((4, 6)), codificar_falla, [2026], [str(a) for a in range(6)])
+    assert env.cerrado
+    env = EntornoDemoPrueba()
+    Q = np.zeros((4, 6))
+
+    def exito_modifica_q(resumen):
+        Q[0, 0] = 99
+        return False
+
+    with pytest.raises(RuntimeError, match="Q cambió"):
+        demostrar_episodios(lambda: env, Q, int, [2026], [str(a) for a in range(6)], es_exito=exito_modifica_q)
+    assert env.cerrado
+
+
+@pytest.mark.parametrize("limite", [0, 1, -1, 2.5])
+def test_demo_rechaza_limites_invalidos(limite):
+    with pytest.raises(ValueError):
+        demostrar_episodios(EntornoDemoPrueba, np.zeros((4, 6)), int, [2026],
+                            [str(a) for a in range(6)], max_fotogramas=limite)
+
+
+def test_demo_rechaza_nombres_y_acciones_incompatibles():
+    with pytest.raises(ValueError):
+        demostrar_episodios(EntornoDemoPrueba, np.zeros((4, 6)), int, [2026], ["a"] * 6)
+    env = EntornoDemoPrueba()
+    with pytest.raises(ValueError):
+        demostrar_episodios(lambda: env, np.zeros((4, 2)), int, [2026], ["a", "b"])
+    assert env.cerrado
+
+
+def test_mostrar_gif_presenta_imagen(monkeypatch):
+    import IPython.display
+    imagen = io.BytesIO()
+    Image.new("RGB", (2, 2)).save(imagen, format="GIF")
+    mostrados = []
+    monkeypatch.setattr(IPython.display, "display", mostrados.append)
+    mostrar_gif(imagen.getvalue())
+    assert len(mostrados) == 1
+    assert isinstance(mostrados[0], IPython.display.Image)
+    assert mostrados[0].format == "gif" and mostrados[0].data == imagen.getvalue()
