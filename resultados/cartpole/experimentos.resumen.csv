@@ -1,0 +1,4 @@
+configuracion,cambio,episodio_umbral,media_final,std_final,tasa_exito_final
+base,Sin cambios,4572,208.93,127.1499315768593,0.06
+gamma_0.90,gamma=0.9,3489,342.89,147.94477990115095,0.36
+epsilon_rapido,decaimiento_epsilon=0.999,1476,500.0,0.0,1.0
